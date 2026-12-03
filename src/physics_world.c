@@ -38,6 +38,21 @@ b3World b3_worlds[B3_MAX_WORLDS];
 b3AtomicInt b3_worldCount;
 int b3_maxWorldCount;
 
+// Held while a slot of b3_worlds is claimed or released, so worlds can be created and destroyed from any thread.
+static b3AtomicInt b3_worldTableLock;
+
+static void b3LockWorldTable( void )
+{
+	while ( b3AtomicCompareExchangeInt( &b3_worldTableLock, 0, 1 ) == false )
+	{
+	}
+}
+
+static void b3UnlockWorldTable( void )
+{
+	b3AtomicStoreInt( &b3_worldTableLock, 0 );
+}
+
 const b3HullData* b3AddHullToDatabase( b3World* world, const b3HullData* src )
 {
 	b3HullMap* database = world->hullDatabase;
@@ -214,6 +229,8 @@ b3WorldId b3CreateWorld( const b3WorldDef* def )
 	B3_ASSERT( B3_LINEAR_SLOP <= B3_MESH_REST_OFFSET );
 	B3_ASSERT( B3_MESH_REST_OFFSET < B3_SPECULATIVE_DISTANCE );
 
+	b3LockWorldTable();
+
 	int worldId = B3_NULL_INDEX;
 	for ( int i = 0; i < B3_MAX_WORLDS; ++i )
 	{
@@ -226,6 +243,7 @@ b3WorldId b3CreateWorld( const b3WorldDef* def )
 
 	if ( worldId == B3_NULL_INDEX )
 	{
+		b3UnlockWorldTable();
 		b3Log( "B3_MAX_WORLDS of %d exceeded!!!", B3_MAX_WORLDS );
 		B3_ASSERT( worldId != B3_NULL_INDEX );
 		return (b3WorldId){ 0 };
@@ -250,6 +268,8 @@ b3WorldId b3CreateWorld( const b3WorldDef* def )
 	world->worldId = (uint16_t)worldId;
 	world->generation = revision;
 	world->inUse = true;
+
+	b3UnlockWorldTable();
 
 	world->stack = b3CreateStack( 2048 );
 
@@ -533,9 +553,11 @@ void b3DestroyWorld( b3WorldId worldId )
 	b3DestroyStack( &world->stack );
 
 	// Wipe world but preserve generation
+	b3LockWorldTable();
 	uint16_t generation = world->generation;
 	memset( world, 0, sizeof( b3World ) );
 	world->generation = generation + 1;
+	b3UnlockWorldTable();
 
 	// b3Log( "Destroyed world %d", worldId.index1 - 1 );
 }
