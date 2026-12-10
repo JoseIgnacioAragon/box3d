@@ -156,12 +156,17 @@ static void b3CaptureWorldReadSet( b3StateCapture* capture, const b3World* sourc
 	B3_CAPTURE_ARRAY( copy->jointIdPool.freeArray, source->jointIdPool.freeArray );
 	B3_CAPTURE_ARRAY( copy->islandIdPool.freeArray, source->islandIdPool.freeArray );
 	B3_CAPTURE_ARRAY( copy->solverSetIdPool.freeArray, source->solverSetIdPool.freeArray );
-	B3_CAPTURE_ARRAY( copy->solverSets, source->solverSets );
-	for ( int i = 0; i < source->solverSets.count; ++i )
+	B3_CAPTURE_ARRAY( copy->sleepingSets, source->sleepingSets );
+	int setCount = b3_firstSleepingSet + source->sleepingSets.count;
+	for ( int i = 0; i < setCount; ++i )
 	{
-		const b3SolverSet* s = source->solverSets.data + i;
+		const b3SolverSet* s = i < b3_firstSleepingSet ? source->fixedSets + i : source->sleepingSets.data + ( i - b3_firstSleepingSet );
 		b3SolverSet scratch = *s;
-		b3SolverSet* d = writing ? copy->solverSets.data + i : &scratch;
+		b3SolverSet* d = &scratch;
+		if ( writing )
+		{
+			d = i < b3_firstSleepingSet ? copy->fixedSets + i : copy->sleepingSets.data + ( i - b3_firstSleepingSet );
+		}
 		B3_CAPTURE_ARRAY( d->bodySims, s->bodySims );
 		B3_CAPTURE_ARRAY( d->bodyStates, s->bodyStates );
 		B3_CAPTURE_ARRAY( d->jointSims, s->jointSims );
@@ -193,7 +198,7 @@ static void b3CaptureWorldReadSet( b3StateCapture* capture, const b3World* sourc
 			case b3_compoundShape:
 			{
 				uint8_t* bytes = b3CaptureStateBytes( capture, s->compound, s->compound->byteCount );
-				if ( writing ) { d->compound = b3ConvertBytesToCompound( bytes, s->compound->byteCount ); }
+				if ( writing ) { d->compound = (const b3CompoundData*)bytes; }
 				break;
 			}
 			default: break; // sphere and capsule geometry is inline
@@ -347,7 +352,6 @@ bool b3World_RestoreState( b3WorldId worldId, const void* data, int size )
 			.kind = (b3GeometryKind)geometry.kind,
 			.byteCount = geometry.byteCount,
 			.bytes = (uint8_t*)( bytes + geometry.offset ),
-			.live = NULL,
 		};
 	}
 
