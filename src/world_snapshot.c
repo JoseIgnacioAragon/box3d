@@ -702,7 +702,9 @@ static void b3DesShapes( b3SnapReader* r, b3World* world, b3RecReader* rdr )
 		dst->materials = NULL;
 		dst->userData = NULL;
 		dst->userShape = NULL;
-		memset( &dst->capsule, 0, sizeof( dst->capsule ) );
+		// AXIOM CHANGE: clear the whole geometry union before reading it. The raw struct image can
+		// carry a stale hull/mesh/height-field pointer, and a truncated restore must not leave it live.
+		memset( &dst->capsule, 0, sizeof( *dst ) - offsetof( b3Shape, capsule ) );
 
 		bool isLive = ( dst->id == i );
 

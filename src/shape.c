@@ -1050,8 +1050,12 @@ static void b3DestroyShapeAllocationForShapeChange( b3World* world, b3Shape* sha
 	switch ( type )
 	{
 		case b3_hullShape:
-			b3RemoveHullFromDatabase( world, shape->hull );
-			shape->hull = NULL;
+			// AXIOM CHANGE: a half-restored world can have a live hull shape with no hull yet.
+			if ( shape->hull != NULL )
+			{
+				b3RemoveHullFromDatabase( world, shape->hull );
+				shape->hull = NULL;
+			}
 			break;
 
 		default:
